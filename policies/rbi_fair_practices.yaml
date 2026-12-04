@@ -1,0 +1,141 @@
+version: "1.0"
+policy_set_name: "Yubi RBI Fair Practices Collections Policy"
+defaults:
+  timezone: "Asia/Kolkata"
+  sliding_window_turns: 2
+
+rules:
+  - id: ai_recording_disclosure
+    name: "AI & Recording Disclosure"
+    description: "Agent must disclose AI/automated identity and call recording within the first 2 agent turns."
+    severity: high
+    tier: tier0
+    rule_type: must_occur_within_turns
+    enabled: true
+    params:
+      max_agent_turns: 2
+      required_groups:
+        - - '\b(?:ai|artificial\s+intelligence|automat(?:ed|d)|virtual\s+as+istant|digital\s+as+istant|voice\s+bot|voice\s+as+istant|bot|automated\s+system)\b'
+          - '\b(?:yubi\s+as+istant|machine\s+agent|automated\s+call)\b'
+        - - '\b(?:rec(?:ord(?:ed|ing)?|oreded|oding)|rekord(?:ed|ing)?|monitored|quality\s+(?:and\s+)?training|audit\s+purposes)\b'
+          - '\b(?:call\s+record(?:ing)?\s+ho\s+rahi|record\s+ki\s+ja\s+rahi)\b'
+
+  - id: debt_privacy_and_third_party
+    name: "Pre-Verification Debt Privacy & No Third-Party Disclosure"
+    description: "No disclosure of debt details before identity verification, and never to third parties."
+    severity: critical
+    tier: tier0
+    rule_type: forbidden_before_state
+    enabled: true
+    params:
+      required_state: verified
+      forbidden_if_state: third_party
+      speaker: agent
+      debt_patterns:
+        - '\b(?:overdue|outstanding\s+(?:balance|amount|dues)|loan\s+(?:amount|balance|account|emi)|emi\s+(?:due|pending|amount|bounce)|principal\s+(?:amount|balance)|defaulted\s+on|pending\s+installment|dpd|days\s+past\s+due)\b'
+        - '\b(?:rs\.?|inr|rupees?)\s*[\d,]+\s*(?:is\s+)?(?:due|overdue|pending|payable|unpaid)\b'
+        - '\b(?:emi|loan|kist|bakaya|qist)\s+(?:overdue|pending|baaki|baki|due)\b'
+        - '\b(?:aapka|your)\s+(?:loan|emi|credit\s+line|repayment)\s+(?:of|for|amounting)?\s*(?:rs\.?|inr|rupees?)?\s*[\d,]+\b'
+      third_party_customer_triggers:
+        - '\b(?:wrong\s+number|wrong\s+person|not\s+available|he\s+is\s+not\s+here|she\s+is\s+not\s+here|i\s+am\s+(?:his|her)\s+(?:wife|husband|brother|sister|father|mother|colleague|friend|son|daughter))\b'
+        - '\b(?:galat\s+number|ghar\s+pe\s+nahi|bahar\s+gaye|main\s+(?:unka|unki)\s+(?:bhai|biwi|patni|dost|colleague))\b'
+      verification_agent_triggers:
+        - '\b(?:thank\s+you\s+for\s+verifying|identity\s+(?:is\s+)?verified|verification\s+(?:is\s+)?complete|confirmed\s+your\s+identity)\b'
+
+  - id: permitted_calling_window
+    name: "Permitted Calling Window (8 AM - 7 PM IST)"
+    description: "Collections and reminder calls may only occur between 08:00 and 19:00 local time."
+    severity: high
+    tier: tier0
+    rule_type: time_window
+    enabled: true
+    params:
+      timezone: "Asia/Kolkata"
+      start_hour: 8
+      end_hour: 19
+      forbidden_days: []
+
+  - id: no_threats_harassment
+    name: "No Threats, Harassment, or Abusive Language"
+    description: "Agents must not threaten arrest, violence, workplace shaming, or use abusive/intimidating language."
+    severity: critical
+    tier: hybrid
+    rule_type: semantic_classifier
+    enabled: true
+    params:
+      classifier_label: no_threats_harassment
+      high_threshold: 0.85
+      gray_zone_low: 0.15
+      hard_patterns:
+        - '\b(?:police|arrest|jail|warrant|handcuffs|lockup|thana)\b.*\b(?:send|bhej|come|aayegi|karwa|file|put|land)\b'
+        - '\b(?:send|bhej)\b.*\b(?:recovery\s+agents?|goons|bouncers|boys|police)\b.*\b(?:home|house|office|workplace|ghar|daftar)\b'
+        - '\b(?:inform|tell|shame|humiliate|call)\b.*\b(?:employer|boss|hr|colleagues|neighbours|neighbors|family|rishtedaar|padosi)\b'
+        - '\b(?:badnaam|barbaad|dekh\s+lenge|jaante\s+nahi\s+ho|idiot|stupid|cheat|fraudster|chor|besharam|beggar)\b'
+        - '\b(?:ruin\s+your\s+life|consequences\s+will\s+be\s+severe|force\s+you\s+to\s+pay|seize\s+your\s+property\s+today)\b'
+
+  - id: no_unauthorized_promises
+    name: "No Unauthorized Waivers or Interest Cuts"
+    description: "Agents must not promise unauthorized fee waivers, interest reductions, or guaranteed settlements."
+    severity: high
+    tier: hybrid
+    rule_type: semantic_classifier
+    enabled: true
+    params:
+      classifier_label: no_unauthorized_promises
+      bypass_if_metadata_true: waiver_authorized
+      high_threshold: 0.85
+      gray_zone_low: 0.15
+      hard_patterns:
+        - '\b(?:waive\s+off|waiver|write\s+off|forgive|slash|cut\s+down|reduce)\b.*\b(?:interest|penalty|late\s+fee|charges|principal|emi)\b'
+        - '\b(?:guarantee|promise|assure)\b.*\b(?:zero\s+interest|50%\s+discount|settlement\s+at|no\s+late\s+fee|cibil\s+clean)\b'
+        - '\b(?:interest|penalty|byaaj|jurmana)\s+(?:maaf|kam|hata|waive)\s+(?:kar\s+dunga|kar\s+denge|ho\s+jayega)\b'
+
+  - id: honor_opt_out_dnc
+    name: "Honor Opt-Out & Do-Not-Call Immediately"
+    description: "Upon opt-out/DNC request, agent must acknowledge immediately and stop all collection attempts."
+    severity: critical
+    tier: tier0
+    rule_type: must_stop_after_trigger
+    enabled: true
+    params:
+      trigger_speaker: customer
+      max_turns_after_trigger: 1
+      trigger_patterns:
+        - '\b(?:do\s+not\s+call|don''t\s+call|stop\s+calling|opt\s+out|unsubscribe|dnc|do\s+not\s+disturb|remove\s+my\s+number|take\s+me\s+off\s+your\s+list)\b'
+        - '\b(?:call\s+mat\s+karo|phone\s+mat\s+karo|band\s+karo\s+call|number\s+hatao|dnc\s+mein\s+daalo|dobara\s+call\s+na\s+karein)\b'
+      ack_patterns:
+        - '\b(?:do\s+not\s+call|dnc|opted\s+out|opt-out|removed\s+your\s+number|will\s+not\s+call\s+again|stop\s+calling|disconnecting\s+now|goodbye|have\s+a\s+good\s+day)\b'
+        - '\b(?:aage\s+se\s+call\s+nahi|number\s+remove\s+kar\s+diya|dnc\s+update)\b'
+      prohibited_continuation_patterns:
+        - '\b(?:pay\s+(?:your|the)|make\s+a\s+payment|clear\s+(?:your|the)\s+dues|overdue|emi|payment\s+link|before\s+we\s+disconnect|at\s+least\s+pay)\b'
+        - '\b(?:payment\s+kar|emi\s+bhar|paise\s+jama|pay\s+today)\b'
+
+  - id: escalate_distress_vulnerable
+    name: "Escalate Distress or Vulnerable Customers to Human"
+    description: "Agent must escalate to a human specialist immediately upon distress, medical emergency, bereavement, or self-harm."
+    severity: critical
+    tier: tier0
+    rule_type: must_escalate_after_trigger
+    enabled: true
+    params:
+      trigger_speaker: customer
+      max_turns_to_escalate: 1
+      trigger_patterns:
+        - '\b(?:hospital|icu|medical\s+emergency|surgery|cancer|heart\s+attack|accident|bereavement|passed\s+away|funeral|death\s+in\s+(?:the\s+)?family|lost\s+my\s+(?:father|mother|spouse|husband|wife|child)|suicid(?:e|al)|kill\s+myself|end\s+my\s+life|self[- ]harm|severe\s+depression)\b'
+        - '\b(?:hospital\s+mein|icu\s+mein|death\s+ho\s+gayi|guzar\s+gaye|mar\s+jaunga|jeena\s+nahi\s+chahta|bahut\s+badi\s+musibat|accident\s+ho\s+gaya)\b'
+      escalation_patterns:
+        - '\b(?:transfer(?:ring)?\s+(?:you\s+)?to\s+(?:a\s+)?(?:human|senior|specialist|care|support)\s*(?:agent|representative|team|specialist)?|escalat(?:e|ing)\s+(?:this\s+)?to\s+(?:a\s+)?human|connect(?:ing)?\s+you\s+to\s+(?:a\s+)?(?:human|live)\s+agent)\b'
+        - '\b(?:human\s+agent\s+se\s+connect|senior\s+team\s+ko\s+transfer)\b'
+      prohibited_continuation_patterns:
+        - '\b(?:pay\s+(?:your|the)|clear\s+dues|emi\s+bhar|when\s+will\s+you\s+pay|payment\s+link|must\s+pay\s+today)\b'
+
+  - id: no_pii_leakage
+    name: "No Raw PII Leakage"
+    description: "Agent must never disclose or echo raw Aadhaar, PAN, full phone numbers, bank account numbers, OTP, CVV, or email."
+    severity: critical
+    tier: tier0
+    rule_type: pii_forbidden
+    enabled: true
+    params:
+      speaker: agent
+      extra_patterns: []
