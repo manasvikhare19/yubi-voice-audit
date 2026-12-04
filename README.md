@@ -59,7 +59,7 @@ To inspect the generated dashboard, open `outputs/dashboard.html` in any browser
 
 ```bash
 make install   # Install pinned dependencies
-make test      # Run full pytest suite (27 tests across unit/invariants/metamorphic/adversarial)
+make test      # Run full pytest suite (28 tests across unit/invariants/metamorphic/adversarial)
 make run       # Run tests + 400-call end-to-end audit & generate outputs/dashboard.html
 python -m src.cli --n-calls 1000 --output-dir outputs   # Run 1,000-call benchmark
 ```

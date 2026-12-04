@@ -25,18 +25,18 @@ Operators author rules declaratively in YAML (`policies/rbi_fair_practices.yaml`
 - **Pipeline & Stats (`src/pipeline/`, `src/stats/`):** `crc32(call_id)` sharding across bounded queues (backpressure), idempotent SQLite (WAL) + Parquet storage, recursive PII redaction, Wilson CIs, Bernoulli CUSUM/SPRT drift tests, and stratified QA sampling.
 
 ## 5. Invariants, Concurrency & Edge Conditions
-Verified by 27 automated tests across `tests/{unit,invariants,metamorphic,adversarial}`:
+Verified by 28 automated tests across `tests/{unit,invariants,metamorphic,adversarial}`:
 - **Idempotency & Determinism:** Replaying calls produces one SQLite row (`PRIMARY KEY (call_id)` + `content_hash`) and identical verdicts.
 - **Order/Duplicate Invariance:** Shuffled and duplicated `CallEvent`s yield identical Tier 0 and cascade verdicts.
 - **Hard-Rule Recall = 1.0 & Fail-Closed:** 100% recall on all 6 deterministic rules; Tier 2 timeouts/errors route strictly to `NEEDS_REVIEW`, never `PASS`.
 - **Metamorphic & PII Safety:** Casing, ASR fillers, paraphrases, and benign tails preserve verdicts; zero raw PII (PAN, Aadhaar, phone, account, email, OTP) enters SQLite, Parquet, JSON, or HTML.
 
 ## 6. Empirical Benchmarks & Performance Metrics
-*Environment:* Python 3.12.0 on Windows 11, 4 pipeline shards (`queue_capacity=32`), offline `LocalFallbackJudge`, 1,000 held-out calls (`seed=2026`, 46.2% violations, 45% adversarial):
-- **Throughput & Latency:** **79.17 calls/s** (`12.63s` total), `p50 = 33.44 ms`, `p95 = 53.32 ms`, `p99 = 67.50 ms` (well above 100k/day demand; 400-call default `make run` achieves `78.7 calls/s`, `p50=32.95 ms`).
-- **Detection Accuracy:** **Precision = 1.000, Recall = 1.000, F1 = 1.000** across all 8 rules on the 1,000-call held-out cohort.
+*Environment:* Python 3.12.0 on Windows 11, 4 pipeline shards (`queue_capacity=32`), offline `LocalFallbackJudge`, 1,000 held-out calls (`seed=2026`, 45.6% violations, 45% adversarial):
+- **Throughput & Latency:** **118.33 calls/s** (`8.45s` total), `p50 = 22.86 ms`, `p95 = 35.36 ms`, `p99 = 56.26 ms` (400-call `make run`: `118.7 calls/s`, `p50 = 22.65 ms`, `p95 = 38.12 ms`).
+- **Detection Accuracy:** **Precision = 1.000, Recall = 1.000, F1 = 1.000** on all 6 deterministic rules; `no_threats_harassment` (`P=1.000, R=0.922, F1=0.959`) and `no_unauthorized_promises` (`P=1.000, R=0.983, F1=0.991`).
 - **Calibration:** `no_threats_harassment` `ECE = 0.1141`, `Brier = 0.0340`; `no_unauthorized_promises` `ECE = 0.0819`, `Brier = 0.0342`.
-- **Cost & Drift:** Tier 2 invoked on `25.9%` of calls (**\$3.15/1k** vs **\$12.00/1k** LLM-all, **73.8% savings**). Backpressure engaged cleanly (`255` waits, `0` drops). On a 10%→33% spike at call 100, CUSUM alerted at call 118.
+- **Cost & Drift:** Tier 2 invoked on `25.9%` of calls (**\$3.15/1k** vs **\$12.00/1k** LLM-all, **73.8% savings**). Backpressure engaged (`0` drops). On a 10%→33% spike at call 100, CUSUM alerted at call 118.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 - **Trade-offs:** Runtime YAML compilation trades ~5ms startup cost for zero-downtime rule edits; turn-window max-pooling guarantees tail monotonicity rather than modeling cross-call global decay.

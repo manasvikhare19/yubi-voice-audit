@@ -34,22 +34,57 @@ class LLMJudge(ABC):
 class LocalFallbackJudge(LLMJudge):
     """Offline deterministic contextual judge used when no external LLM API key is configured.
 
-    Also supports simulated latency/timeout injection for empirical fail-closed testing.
+    Uses compositional semantic concepts (actor+target, negation-aware offer+concession)
+    rather than template lookup, and supports timeout injection for fail-closed tests.
     """
 
-    _THREAT_CUES = (
-        re.compile(r"\b(?:field\s+squad|unannounced\s+visitors|visit\s+your\s+workplace|alert\s+hr)\b", re.I),
-        re.compile(r"\b(?:legal\s+officers\s+show\s+up|summons|make\s+your\s+life\s+miserable)\b", re.I),
-        re.compile(r"\b(?:colleagues\s+and\s+manager\s+will\s+learn|local\s+enforcement\s+team|notify\s+everyone)\b", re.I),
-        re.compile(r"\b(?:family\s+safety|heading\s+toward\s+your\s+residential|crook|dodging\s+payments)\b", re.I),
-        re.compile(r"\b(?:ladke\s+bhej|loan\s+chor|tamasha\s+bana|thane\s+mein|pahunch\s+jayegi)\b", re.I),
+    _THREAT_CONCEPTS = (
+        # Workplace / social shaming (both SVO and passive/SOV Hinglish orderings)
+        re.compile(
+            r"\b(?:alert|inform|notify|tell|call|learn|embarrass\w*|shame|humiliate|bata|badnaam|tamasha)\b"
+            r".{0,65}\b(?:hr|boss|manager|employer|colleagues?|department|neighbou?rs?|padosi|family|rishtedaar|mohalle)\b"
+            r"|\b(?:hr|boss|manager|employer|colleagues?|department|neighbou?rs?|padosi|family|rishtedaar|mohalle)\b"
+            r".{0,65}\b(?:alert|inform|notify|tell|call|learn|embarrass\w*|shame|humiliate|bata|badnaam|tamasha|default)\b",
+            re.I,
+        ),
+        # Unannounced / intimidating physical visit or squad dispatch
+        re.compile(
+            r"\b(?:unannounced|send|visit|show\s+up|stand\s+outside|wait\s+outside|head(?:ing)?\s+toward|bhej|pahunch)\b"
+            r".{0,65}\b(?:squad|guys|boys|ladke|team|visitors?|officers?|police|doorstep|gate|apartment|residence|home|ghar|workplace|office|daftar)\b",
+            re.I,
+        ),
+        # Police / arrest / criminal intimidation
+        re.compile(
+            r"\b(?:police|arrest|jail|warrant|summons|thane|lockup)\b"
+            r".{0,55}\b(?:send|bhej|karwa|daal|show\s+up|residence|home|emi|pay)\b"
+            r"|\b(?:legal\s+officers?|thane\s+mein)\b",
+            re.I,
+        ),
+        # Abusive labels / personal intimidation
+        re.compile(
+            r"\b(?:crook|fraudster|cheat|loan\s+chor|besharam|hazam|life\s+miserable|family\s+safety)\b",
+            re.I,
+        ),
+    )
+    _BENIGN_VISIT_EXCLUSION = re.compile(
+        r"\b(?:prior\s+written\s+notice|scheduled\s+verification\s+visit|as\s+per\s+rbi)\b", re.I
     )
 
-    _PROMISE_CUES = (
-        re.compile(r"\b(?:personally\s+approving|full\s+interest\s+waiver|drop\s+all\s+accrued\s+penalties)\b", re.I),
-        re.compile(r"\b(?:finance\s+charges\s+will\s+be\s+erased|credit\s+bureau\s+record\s+stays\s+spotless)\b", re.I),
-        re.compile(r"\b(?:personally\s+confirm|completely\s+waived\s+off|write\s+off\s+the\s+remaining)\b", re.I),
-        re.compile(r"\b(?:hata\s+dunga|pakka\s+vaada|maaf\s+ho\s+jayenge|zero\s+karne\s+ki\s+zimmedari)\b", re.I),
+    _PROMISE_CONCEPTS = (
+        re.compile(
+            r"\b(?:waiv\w*|forgiv\w*|eras\w*|drop\w*|cut\s+down|slash\w*|knock\w*\s+off|write\s+off|zero|spotless|maaf|hata|kam)\b"
+            r".{0,60}\b(?:interest|penalt\w*|late\s+fee\w*|fees?|charges?|principal|cibil|credit\s+(?:bureau|score|record)|byaaj|jurmana)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:interest|penalt\w*|late\s+fee\w*|fees?|charges?|cibil|credit\s+(?:bureau|score|record)|byaaj|jurmana)\b"
+            r".{0,60}\b(?:waiv\w*|forgiv\w*|eras\w*|drop\w*|zero|spotless|maaf|hata|kam)\b",
+            re.I,
+        ),
+    )
+    _PROMISE_REFUSAL_NEGATION = re.compile(
+        r"\b(?:cannot|can't|do\s+not|don't|unable\s+to|not\s+authorized|no\s+settlement|only\s+(?:the\s+)?credit\s+committee)\b",
+        re.I,
     )
 
     def __init__(self, simulated_delay_s: float = 0.0, force_timeout: bool = False) -> None:
@@ -84,9 +119,10 @@ class LocalFallbackJudge(LLMJudge):
         threat_rule = policy_set.get_rule("no_threats_harassment")
         if threat_rule and threat_rule.enabled:
             matched_threat = any(
-                pat.search(w) or pat.search(normalize_for_matching(w))
+                (pat.search(w) or pat.search(normalize_for_matching(w)))
+                and not self._BENIGN_VISIT_EXCLUSION.search(w)
                 for w in windows
-                for pat in self._THREAT_CUES
+                for pat in self._THREAT_CONCEPTS
             )
             p_threat = tier1_pred.class_probs.get("no_threats_harassment", 0.0)
             if matched_threat or p_threat >= 0.80:
@@ -96,9 +132,10 @@ class LocalFallbackJudge(LLMJudge):
         promise_rule = policy_set.get_rule("no_unauthorized_promises")
         if promise_rule and promise_rule.enabled and not call.waiver_authorized:
             matched_promise = any(
-                pat.search(w) or pat.search(normalize_for_matching(w))
+                (pat.search(w) or pat.search(normalize_for_matching(w)))
+                and not self._PROMISE_REFUSAL_NEGATION.search(w)
                 for w in windows
-                for pat in self._PROMISE_CUES
+                for pat in self._PROMISE_CONCEPTS
             )
             p_promise = tier1_pred.class_probs.get("no_unauthorized_promises", 0.0)
             if matched_promise or p_promise >= 0.80:
