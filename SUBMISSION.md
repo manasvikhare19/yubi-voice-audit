@@ -1,8 +1,8 @@
 **Submission Header:** Problem 4 – AI Voice Agent Safety & Invariant Verification
 **Candidate Name:** Manasvi Khare
-**Institution & Roll Identifier:** [College Name] | 23BCE10232
+**Institution & Roll Identifier:** Vellore Institute of Technology, Bhopal | 23BCE10232
 **GitHub Repository Link:** https://github.com/manasvikhare19/yubi-voice-audit
-**Target Commit Hash:** [Update with final pushed SHA before cutoff]
+**Target Commit Hash:** Frozen HEAD SHA on main
 
 ## 1. Problem Definition
 Yubi operates autonomous voice agents for loan reminders and debt collections at ~100,000 calls/day (~1.16 calls/s 24h average; ~2.5 calls/s within the permitted 11-hour window, with intraday bursts). Auditing every call against RBI Fair Practices—AI/recording disclosure, pre-verification and third-party debt privacy, 08:00–19:00 IST window, zero threats/harassment, no unauthorized waivers, immediate opt-out/DNC compliance, distress escalation, and zero PII leakage—requires deterministic boundary enforcement alongside semantic resilience to paraphrases, Hinglish, ASR noise, and multi-turn split violations, without prohibitive LLM-on-everything latency or cost.
