@@ -1,8 +1,9 @@
-"""Tier 0: O(1) per-event deterministic runtime verification state machine.
+"""Tier 0: Deterministic runtime verification state machine.
 
 Supports:
 - Declarative YAML-compiled rules (Policy-as-Code)
-- Out-of-order event buffering via min-heap on (seq, timestamp, event_id)
+- O(1) per-event FSM state checks on in-order streams, with O(log k) min-heap
+  buffering when k events arrive out of order on (seq, event_id)
 - Idempotent event deduplication via event_id and seq
 - 2-turn bounded sliding window for split-across-turn detection
 - Always PII-redacted evidence and FSM traces
@@ -108,7 +109,7 @@ class CallStateMachine:
                 self.trace.append(f"time_window:OK({local_dt.strftime('%H:%M %Z')})")
 
     def ingest_event(self, event: CallEvent) -> None:
-        """Ingest one event in O(1) amortized time, resilient to duplicates and reordering."""
+        """Ingest one event (O(1) on in-order stream; O(log k) heap reorder for k buffered out-of-order events)."""
         if event.event_id in self._seen_event_ids or event.seq in self._seen_seqs:
             return
         self._seen_event_ids.add(event.event_id)

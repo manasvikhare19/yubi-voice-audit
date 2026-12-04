@@ -17,7 +17,7 @@ docker-build:
 	docker build -t $(IMAGE_NAME) .
 
 docker-run: docker-build
-	docker run --rm $(IMAGE_NAME)
+	docker run --rm -v "$(CURDIR)/outputs:/app/outputs" $(IMAGE_NAME)
 
 clean:
 	rm -rf outputs .pytest_cache __pycache__
